@@ -9,52 +9,62 @@ import java.util.List;
 
 public class UserHibernateDaoImpl implements UserDao {
 
+    private void doInTransaction(Session session, Runnable action) {
+        Transaction tx = null;
+        try {
+            tx = session.beginTransaction();
+            action.run();
+            tx.commit();
+        } catch (Exception e) {
+            if (tx != null) {
+                try {
+                    tx.rollback();
+                } catch (Exception rollbackEx) {
+                    rollbackEx.printStackTrace();
+                }
+            }
+            e.printStackTrace();
+        }
+    }
+
     @Override
     public void createUsersTable() {
         try (Session session = Util.getSessionFactory().openSession()) {
-            Transaction tx = session.beginTransaction();
-            session.createNativeQuery(
+            doInTransaction(session, () -> session.createNativeQuery(
                     "CREATE TABLE IF NOT EXISTS users (" +
                             "id BIGINT NOT NULL AUTO_INCREMENT, " +
                             "name VARCHAR(45), " +
                             "last_name VARCHAR(45), " +
                             "age TINYINT, " +
-                            "PRIMARY KEY (id))").executeUpdate();
-            tx.commit();
+                            "PRIMARY KEY (id))").executeUpdate());
         }
     }
 
     @Override
     public void dropUsersTable() {
         try (Session session = Util.getSessionFactory().openSession()) {
-            Transaction tx = session.beginTransaction();
-            session.createNativeQuery("DROP TABLE IF EXISTS users").executeUpdate();
-            tx.commit();
+            doInTransaction(session, () ->
+                    session.createNativeQuery("DROP TABLE IF EXISTS users").executeUpdate());
         }
     }
 
     @Override
     public void saveUser(String name, String lastName, byte age) {
-        Transaction tx = null;
         try (Session session = Util.getSessionFactory().openSession()) {
-            tx = session.beginTransaction();
-            session.persist(new User(name, lastName, age));
-            tx.commit();
-        } catch (Exception e) {
-            if (tx != null) tx.rollback();
-            e.printStackTrace();
+            doInTransaction(session, () ->
+                    session.persist(new User(name, lastName, age)));
         }
     }
 
     @Override
     public void removeUserById(long id) {
         try (Session session = Util.getSessionFactory().openSession()) {
-            Transaction tx = session.beginTransaction();
-            User user = session.get(User.class, id);
-            if (user != null) {
-                session.remove(user);
-            }
-            tx.commit();
+            doInTransaction(session, () -> {
+                User user = session.get(User.class, id);
+                if (user != null) {
+                    session.remove(user);
+                }
+            });
         }
     }
 
@@ -68,9 +78,8 @@ public class UserHibernateDaoImpl implements UserDao {
     @Override
     public void cleanUsersTable() {
         try (Session session = Util.getSessionFactory().openSession()) {
-            Transaction tx = session.beginTransaction();
-            session.createQuery("DELETE FROM User").executeUpdate();
-            tx.commit();
+            doInTransaction(session, () ->
+                    session.createQuery("DELETE FROM User").executeUpdate());
         }
     }
 }
